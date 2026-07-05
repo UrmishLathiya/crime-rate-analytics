@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crime Forecasting — CrimeRate AI</title>
+    <meta name="description" content="AI-powered crime forecasting using LSTM, ARIMA, and Random Forest models.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="shared.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        .forecast-config {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .gauge-container { display: flex; justify-content: center; align-items: center; }
+        .gauge-ring {
+            position: relative;
+            width: 140px;
+            height: 140px;
+        }
+        .gauge-ring svg { transform: rotate(-90deg); }
+        .gauge-ring .bg { stroke: var(--gray-100); }
+        .gauge-ring .fill { transition: stroke-dashoffset 1s var(--ease-out); stroke-linecap: round; }
+        .gauge-center {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transform: rotate(0deg);
+        }
+        .gauge-value { font-size: 1.75rem; font-weight: 800; color: var(--gray-900); }
+        .gauge-label { font-size: 0.7rem; color: var(--gray-500); font-weight: 500; }
+
+        .risk-indicator {
+            text-align: center;
+            padding: 20px;
+        }
+        .risk-badge-large {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 24px;
+            border-radius: var(--radius-full);
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .risk-high { background: var(--error-50); color: var(--error-700); border: 2px solid var(--error-100); }
+        .risk-medium { background: var(--warning-50); color: var(--warning-600); border: 2px solid var(--warning-100); }
+        .risk-low { background: var(--success-50); color: var(--success-700); border: 2px solid var(--success-100); }
+
+        .risk-pulse {
+            animation: riskPulse 2s ease-in-out infinite;
+        }
+        @keyframes riskPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.2); }
+            50% { box-shadow: 0 0 0 12px rgba(239,68,68,0); }
+        }
+
+        .model-comparison-table {
+            width: 100%;
+            margin-top: 16px;
+        }
+        .model-comparison-table th, .model-comparison-table td {
+            padding: 10px 14px;
+            text-align: left;
+            font-size: 0.825rem;
+        }
+        .model-comparison-table th {
+            background: var(--gray-50);
+            font-weight: 600;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--gray-500);
+            border-bottom: 1px solid var(--gray-200);
+        }
+        .model-comparison-table td {
+            border-bottom: 1px solid var(--gray-100);
+            color: var(--gray-700);
+        }
+        .model-comparison-table tr:hover td {
+            background: var(--gray-25);
+        }
+        .best-model-row td {
+            background: var(--primary-50) !important;
+            font-weight: 600;
+            color: var(--primary-700) !important;
+        }
+
+        .results-area { display: none; }
+        .results-area.visible { display: block; animation: fadeInUp 0.5s var(--ease-out); }
+
+        .confidence-bar-container { margin-top: 12px; }
+        .confidence-label { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <div id="sidebar-container"></div>
+        <div class="main-wrapper">
+            <div id="header-container"></div>
+            <main class="main-content anim-fade-in-up">
+                <!-- Configuration Panel -->
+                <div class="card mb-lg">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Crime Forecast Configuration</div>
+                            <div class="card-subtitle">Configure parameters and generate AI predictions</div>
+                        </div>
+                    </div>
+                    <div class="forecast-config">
+                        <div class="form-group" style="margin-bottom:0">
+                            <label class="form-label">City / Region</label>
+                            <select class="form-select" id="fc-city">
+                                <option value="delhi">Delhi NCR</option>
+                                <option value="mumbai">Mumbai</option>
+                                <option value="bangalore">Bangalore</option>
+                                <option value="chennai">Chennai</option>
+                                <option value="hyderabad">Hyderabad</option>
+                                <option value="kolkata">Kolkata</option>
+                                <option value="pune">Pune</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0">
+                            <label class="form-label">Crime Type</label>
+                            <select class="form-select" id="fc-crime">
+                                <option value="all">All Crimes</option>
+                                <option value="theft">Theft</option>
+                                <option value="assault">Assault</option>
+                                <option value="burglary">Burglary</option>
+                                <option value="vehicle">Vehicle Theft</option>
+                                <option value="vandalism">Vandalism</option>
+                                <option value="fraud">Fraud</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0">
+                            <label class="form-label">Date Range</label>
+                            <select class="form-select" id="fc-range">
+                                <option value="6m">Last 6 Months</option>
+                                <option value="1y" selected>Last 1 Year</option>
+                                <option value="2y">Last 2 Years</option>
+                                <option value="5y">Last 5 Years</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0">
+                            <label class="form-label">Forecast Period</label>
+                            <select class="form-select" id="fc-period">
+                                <option value="3">3 Months</option>
+                                <option value="6" selected>6 Months</option>
+                                <option value="12">12 Months</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0">
+                            <label class="form-label">Prediction Model</label>
+                            <select class="form-select" id="fc-model">
+                                <option value="auto">Auto (Best Model)</option>
+                                <option value="lstm">LSTM Neural Network</option>
+                                <option value="arima">ARIMA</option>
+                                <option value="rf">Random Forest</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary btn-lg" onclick="generateForecast()" id="generate-btn">
+                        ${getIcon('zap', 18)} Generate Prediction
+                    </button>
+                </div>
+
+                <!-- Loading State -->
+                <div class="card mb-lg" id="loading-state" style="display:none;">
+                    <div style="text-align:center; padding:40px 0;">
+                        <div style="width:48px;height:48px;margin:0 auto 16px;border:3px solid var(--gray-200);border-top-color:var(--primary-600);border-radius:50%;animation:spin 0.8s linear infinite;"></div>
+                        <div style="font-weight:600;color:var(--gray-700);" id="loading-text">Training models and generating predictions...</div>
+                        <div style="font-size:0.8rem;color:var(--gray-400);margin-top:4px;" id="loading-sub">This may take a moment</div>
+                        <div class="progress-bar" style="max-width:400px;margin:16px auto 0;">
+                            <div class="progress-fill" id="loading-progress" style="width:0%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Results Area -->
+                <div class="results-area" id="results-area">
+                    <!-- Score Cards -->
+                    <div class="grid-3 mb-lg">
+                        <!-- Prediction Score Gauge -->
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">Prediction Score</div>
+                            </div>
+                            <div class="gauge-container">
+                                <div class="gauge-ring">
+                                    <svg width="140" height="140" viewBox="0 0 140 140">
+                                        <circle class="bg" cx="70" cy="70" r="58" fill="none" stroke-width="10"/>
+                                        <circle class="fill" cx="70" cy="70" r="58" fill="none" stroke-width="10"
+                                            stroke="#6366F1"
+                                            stroke-dasharray="364.4"
+                                            stroke-dashoffset="364.4"
+                                            id="gauge-prediction"/>
+                                    </svg>
+                                    <div class="gauge-center">
+                                        <div class="gauge-value" id="pred-score">0</div>
+                                        <div class="gauge-label">Predicted</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Confidence Score -->
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">Model Confidence</div>
+                            </div>
+                            <div class="gauge-container">
+                                <div class="gauge-ring">
+                                    <svg width="140" height="140" viewBox="0 0 140 140">
+                                        <circle class="bg" cx="70" cy="70" r="58" fill="none" stroke-width="10"/>
+                                        <circle class="fill" cx="70" cy="70" r="58" fill="none" stroke-width="10"
+                                            stroke="#22C55E"
+                                            stroke-dasharray="364.4"
+                                            stroke-dashoffset="364.4"
+                                            id="gauge-confidence"/>
+                                    </svg>
+                                    <div class="gauge-center">
+                                        <div class="gauge-value" id="conf-score">0%</div>
+                                        <div class="gauge-label">Confidence</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Risk Level -->
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">Risk Level</div>
+                            </div>
+                            <div class="risk-indicator">
+                                <div class="risk-badge-large risk-high risk-pulse" id="risk-badge">
+                                    ${getIcon('alert-triangle', 20)} HIGH
+                                </div>
+                                <div style="margin-top:12px;font-size:0.825rem;color:var(--gray-500);">
+                                    Crime rate expected to <strong id="risk-direction">increase</strong> by <strong id="risk-pct">12.4%</strong>
+                                </div>
+                                <div class="confidence-bar-container">
+                                    <div class="confidence-label">
+                                        <span class="text-xs text-muted">Low Risk</span>
+                                        <span class="text-xs text-muted">High Risk</span>
+                                    </div>
+                                    <div class="progress-bar">
+                                        <div class="progress-fill red" id="risk-bar" style="width:78%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Forecast Chart -->
+                    <div class="card mb-lg">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Forecast Trend</div>
+                                <div class="card-subtitle">Historical data + AI prediction with confidence bands</div>
+                            </div>
+                        </div>
+                        <div class="chart-container" style="height:360px;">
+                            <canvas id="forecast-chart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Model Comparison -->
+                    <div class="card mb-lg">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Model Comparison</div>
+                                <div class="card-subtitle">Performance metrics across all models</div>
+                            </div>
+                        </div>
+                        <div style="overflow-x:auto;">
+                            <table class="model-comparison-table">
+                                <thead>
+                                    <tr>
+                                        <th>Model</th>
+                                        <th>Accuracy</th>
+                                        <th>RMSE</th>
+                                        <th>MAE</th>
+                                        <th>Confidence</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="model-table-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            initAppShell('Crime Forecasting', 'AI-powered predictions');
+        });
+
+        let forecastChart;
+
+        function generateForecast() {
+            const btn = document.getElementById('generate-btn');
+            const loading = document.getElementById('loading-state');
+            const results = document.getElementById('results-area');
+
+            btn.disabled = true;
+            btn.innerHTML = `<svg class="spinner" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg> Generating...`;
+            loading.style.display = 'block';
+            results.classList.remove('visible');
+
+            // Animate progress
+            const bar = document.getElementById('loading-progress');
+            const texts = [
+                ['Loading historical data...', 'Fetching crime records'],
+                ['Training LSTM model...', 'Neural network processing'],
+                ['Running ARIMA analysis...', 'Time series decomposition'],
+                ['Evaluating Random Forest...', 'Ensemble predictions'],
+                ['Finalizing predictions...', 'Selecting best model']
+            ];
+            let step = 0;
+            const interval = setInterval(() => {
+                step++;
+                const pct = Math.min(step * 20, 95);
+                bar.style.width = pct + '%';
+                if (step <= 5) {
+                    document.getElementById('loading-text').textContent = texts[step-1][0];
+                    document.getElementById('loading-sub').textContent = texts[step-1][1];
+                }
+            }, 500);
+
+            setTimeout(() => {
+                clearInterval(interval);
+                bar.style.width = '100%';
+                setTimeout(() => {
+                    loading.style.display = 'none';
+                    btn.disabled = false;
+                    btn.innerHTML = `${getIcon('zap', 18)} Generate Prediction`;
+                    showResults();
+                }, 400);
+            }, 2800);
+        }
+
+        function showResults() {
+            const results = document.getElementById('results-area');
+            results.classList.add('visible');
+
+            // Prediction score
+            const predScore = randomBetween(1200, 1600);
+            animateValue('pred-score', 0, predScore, 1200);
+            const predPct = (predScore / 2000) * 100;
+            const gaugePred = document.getElementById('gauge-prediction');
+            setTimeout(() => { gaugePred.style.strokeDashoffset = 364.4 - (364.4 * predPct / 100); }, 100);
+
+            // Confidence
+            const confScore = randomBetween(78, 96);
+            animateValue('conf-score', 0, confScore, 1200, '%');
+            const gaugeConf = document.getElementById('gauge-confidence');
+            setTimeout(() => { gaugeConf.style.strokeDashoffset = 364.4 - (364.4 * confScore / 100); }, 100);
+
+            // Risk
+            const riskLevel = confScore > 90 ? 'HIGH' : confScore > 85 ? 'MEDIUM' : 'LOW';
+            const riskBadge = document.getElementById('risk-badge');
+            const riskPct = randomFloat(5, 18);
+            document.getElementById('risk-pct').textContent = riskPct + '%';
+            if (riskLevel === 'HIGH') {
+                riskBadge.className = 'risk-badge-large risk-high risk-pulse';
+                riskBadge.innerHTML = `${getIcon('alert-triangle', 20)} HIGH`;
+                document.getElementById('risk-bar').style.width = '85%';
+                document.getElementById('risk-bar').className = 'progress-fill red';
+            } else if (riskLevel === 'MEDIUM') {
+                riskBadge.className = 'risk-badge-large risk-medium';
+                riskBadge.innerHTML = `${getIcon('alert-triangle', 20)} MEDIUM`;
+                document.getElementById('risk-bar').style.width = '55%';
+                document.getElementById('risk-bar').className = 'progress-fill orange';
+            } else {
+                riskBadge.className = 'risk-badge-large risk-low';
+                riskBadge.innerHTML = `${getIcon('check', 20)} LOW`;
+                document.getElementById('risk-bar').style.width = '25%';
+                document.getElementById('risk-bar').className = 'progress-fill green';
+            }
+
+            // Forecast chart
+            renderForecastChart();
+
+            // Model table
+            renderModelTable();
+        }
+
+        function animateValue(id, start, end, duration, suffix = '') {
+            const el = document.getElementById(id);
+            const range = end - start;
+            const startTime = performance.now();
+            function update(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                el.textContent = Math.round(start + range * eased).toLocaleString() + suffix;
+                if (progress < 1) requestAnimationFrame(update);
+            }
+            requestAnimationFrame(update);
+        }
+
+        function renderForecastChart() {
+            const ctx = document.getElementById('forecast-chart').getContext('2d');
+            if (forecastChart) forecastChart.destroy();
+
+            const historicalMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            const forecastMonths = ['Jan+1','Feb+1','Mar+1','Apr+1','May+1','Jun+1'];
+            const allLabels = [...historicalMonths, ...forecastMonths];
+
+            const historical = [120,132,101,134,90,110,145,156,130,148,125,140];
+            const forecast = [null,null,null,null,null,null,null,null,null,null,null,140,148,155,162,158,170,165];
+            const upper = [null,null,null,null,null,null,null,null,null,null,null,140,162,175,185,180,195,190];
+            const lower = [null,null,null,null,null,null,null,null,null,null,null,140,134,135,139,136,145,140];
+
+            const defaults = getChartDefaults();
+            forecastChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: allLabels,
+                    datasets: [
+                        {
+                            label: 'Historical',
+                            data: [...historical, ...Array(6).fill(null)],
+                            borderColor: '#6366F1',
+                            backgroundColor: 'rgba(99,102,241,0.06)',
+                            borderWidth: 2.5,
+                            fill: true,
+                            tension: 0.4,
+                            pointRadius: 4,
+                            pointBackgroundColor: '#6366F1',
+                            pointBorderColor: 'white',
+                            pointBorderWidth: 2,
+                        },
+                        {
+                            label: 'Forecast',
+                            data: forecast,
+                            borderColor: '#3B82F6',
+                            borderWidth: 2.5,
+                            borderDash: [6, 4],
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 4,
+                            pointBackgroundColor: '#3B82F6',
+                            pointBorderColor: 'white',
+                            pointBorderWidth: 2,
+                        },
+                        {
+                            label: 'Upper Bound',
+                            data: upper,
+                            borderColor: 'transparent',
+                            backgroundColor: 'rgba(59,130,246,0.08)',
+                            fill: '+1',
+                            tension: 0.4,
+                            pointRadius: 0,
+                        },
+                        {
+                            label: 'Lower Bound',
+                            data: lower,
+                            borderColor: 'transparent',
+                            backgroundColor: 'rgba(59,130,246,0.08)',
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                        }
+                    ]
+                },
+                options: {
+                    ...defaults,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        ...defaults.plugins,
+                        legend: {
+                            ...defaults.plugins.legend,
+                            labels: {
+                                ...defaults.plugins.legend.labels,
+                                filter: (item) => item.text !== 'Upper Bound' && item.text !== 'Lower Bound'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderModelTable() {
+            const models = [
+                { name: 'LSTM Neural Network', acc: randomFloat(88, 96), rmse: randomFloat(3, 8), mae: randomFloat(2, 6), conf: randomFloat(85, 97), best: true },
+                { name: 'ARIMA', acc: randomFloat(82, 92), rmse: randomFloat(5, 12), mae: randomFloat(3, 8), conf: randomFloat(78, 92), best: false },
+                { name: 'Random Forest', acc: randomFloat(84, 94), rmse: randomFloat(4, 10), mae: randomFloat(3, 7), conf: randomFloat(80, 94), best: false },
+            ];
+            models.sort((a, b) => b.acc - a.acc);
+            models[0].best = true;
+            models[1].best = false;
+            models[2].best = false;
+
+            const html = models.map(m => `
+                <tr class="${m.best ? 'best-model-row' : ''}">
+                    <td>
+                        <div class="flex items-center gap-sm">
+                            ${m.name}
+                            ${m.best ? '<span class="badge badge-primary">Best</span>' : ''}
+                        </div>
+                    </td>
+                    <td><strong>${m.acc}%</strong></td>
+                    <td>${m.rmse}</td>
+                    <td>${m.mae}</td>
+                    <td>
+                        <div class="flex items-center gap-sm">
+                            <div class="progress-bar" style="width:80px;height:4px;">
+                                <div class="progress-fill" style="width:${m.conf}%"></div>
+                            </div>
+                            ${m.conf}%
+                        </div>
+                    </td>
+                    <td><span class="badge badge-green badge-dot">Trained</span></td>
+                </tr>
+            `).join('');
+
+            document.getElementById('model-table-body').innerHTML = html;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ML Models — CrimeRate AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="shared.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        .model-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:20px; margin-bottom:24px; }
+        .model-card-lg {
+            background:white; border:1px solid var(--gray-200); border-radius:var(--radius-lg);
+            padding:24px; transition:all var(--dur-base) ease; position:relative; overflow:hidden;
+        }
+        .model-card-lg:hover { box-shadow:var(--shadow-card-hover); transform:translateY(-2px); }
+        .model-status-bar { position:absolute; top:0; left:0; right:0; height:3px; }
+        .model-status-bar.active { background:var(--success-500); }
+        .model-status-bar.training { background:var(--warning-500); animation:pulse 1.5s infinite; }
+        .model-status-bar.idle { background:var(--gray-300); }
+
+        .model-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+        .model-name { font-size:1rem; font-weight:700; color:var(--gray-900); }
+        .model-type { font-size:0.725rem; color:var(--gray-400); margin-top:2px; }
+
+        .accuracy-ring { position:relative; width:100px; height:100px; margin:0 auto 16px; }
+        .accuracy-ring svg { transform:rotate(-90deg); }
+        .accuracy-ring .ring-bg { stroke:var(--gray-100); }
+        .accuracy-ring .ring-fill { stroke-linecap:round; transition:stroke-dashoffset 1s var(--ease-out); }
+        .accuracy-center {
+            position:absolute; inset:0; display:flex; flex-direction:column;
+            align-items:center; justify-content:center;
+        }
+        .accuracy-value { font-size:1.5rem; font-weight:800; color:var(--gray-900); }
+        .accuracy-label { font-size:0.65rem; color:var(--gray-500); }
+
+        .model-metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+        .metric-item { padding:8px 10px; background:var(--gray-50); border-radius:var(--radius-sm); }
+        .metric-label { font-size:0.675rem; color:var(--gray-400); text-transform:uppercase; letter-spacing:0.04em; }
+        .metric-value { font-size:0.9rem; font-weight:700; color:var(--gray-800); }
+
+        .model-actions { display:flex; gap:6px; }
+        @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.5} }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <div id="sidebar-container"></div>
+        <div class="main-wrapper">
+            <div id="header-container"></div>
+            <main class="main-content anim-fade-in-up">
+                <!-- Stats -->
+                <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:24px;">
+                    <div class="stat-card"><div class="stat-icon indigo">${getIcon('cpu',22)}</div><div class="stat-details"><div class="stat-label">Active Models</div><div class="stat-value">4</div></div></div>
+                    <div class="stat-card"><div class="stat-icon green">${getIcon('target',22)}</div><div class="stat-details"><div class="stat-label">Avg Accuracy</div><div class="stat-value">92.4%</div></div></div>
+                    <div class="stat-card"><div class="stat-icon blue">${getIcon('activity',22)}</div><div class="stat-details"><div class="stat-label">Total Predictions</div><div class="stat-value">12.8K</div></div></div>
+                    <div class="stat-card"><div class="stat-icon orange">${getIcon('clock',22)}</div><div class="stat-details"><div class="stat-label">Last Trained</div><div class="stat-value">2h ago</div></div></div>
+                </div>
+
+                <!-- Model Cards -->
+                <div class="model-grid" id="model-grid"></div>
+
+                <!-- Comparison Chart -->
+                <div class="card mb-lg">
+                    <div class="card-header"><div><div class="card-title">Model Comparison</div><div class="card-subtitle">Performance metrics side-by-side</div></div></div>
+                    <div class="chart-container" style="height:300px;"><canvas id="comparison-chart"></canvas></div>
+                </div>
+
+                <!-- Training History -->
+                <div class="card mb-lg">
+                    <div class="card-header"><div><div class="card-title">Training History</div><div class="card-subtitle">Recent training runs</div></div>
+                        <button class="btn btn-primary btn-sm" onclick="showToast('Retraining all models...')">${getIcon('refresh',14)} Retrain All</button>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="data-table"><thead><tr><th>Model</th><th>Date</th><th>Duration</th><th>Dataset</th><th>Accuracy</th><th>RMSE</th><th>Status</th></tr></thead>
+                        <tbody id="history-body"></tbody></table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            initAppShell('ML Models', 'Model management & training');
+            renderModels();
+            renderComparison();
+            renderHistory();
+        });
+
+        const models = [
+            { name:'LSTM', type:'Neural Network', accuracy:94.2, rmse:4.3, mae:3.1, confidence:96, status:'active', lastTrained:'2h ago', predictions:'4.2K', color:'#6366F1' },
+            { name:'ARIMA', type:'Time Series', accuracy:89.8, rmse:6.7, mae:4.8, confidence:88, status:'active', lastTrained:'2h ago', predictions:'3.8K', color:'#3B82F6' },
+            { name:'Random Forest', type:'Ensemble', accuracy:91.5, rmse:5.2, mae:3.9, confidence:92, status:'active', lastTrained:'2h ago', predictions:'3.1K', color:'#22C55E' },
+            { name:'XGBoost', type:'Gradient Boosting', accuracy:93.1, rmse:4.8, mae:3.4, confidence:94, status:'training', lastTrained:'Training...', predictions:'1.7K', color:'#F59E0B' },
+        ];
+
+        function renderModels() {
+            const circumference = 2 * Math.PI * 40;
+            document.getElementById('model-grid').innerHTML = models.map(m => {
+                const offset = circumference - (circumference * m.accuracy / 100);
+                return `
+                <div class="model-card-lg">
+                    <div class="model-status-bar ${m.status}"></div>
+                    <div class="model-header">
+                        <div>
+                            <div class="model-name">${m.name}</div>
+                            <div class="model-type">${m.type}</div>
+                        </div>
+                        <span class="badge badge-dot ${m.status==='active'?'badge-green':m.status==='training'?'badge-orange':'badge-gray'}">${m.status.charAt(0).toUpperCase()+m.status.slice(1)}</span>
+                    </div>
+                    <div class="accuracy-ring">
+                        <svg width="100" height="100" viewBox="0 0 100 100">
+                            <circle class="ring-bg" cx="50" cy="50" r="40" fill="none" stroke-width="8"/>
+                            <circle class="ring-fill" cx="50" cy="50" r="40" fill="none" stroke-width="8"
+                                stroke="${m.color}" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"/>
+                        </svg>
+                        <div class="accuracy-center">
+                            <div class="accuracy-value">${m.accuracy}%</div>
+                            <div class="accuracy-label">Accuracy</div>
+                        </div>
+                    </div>
+                    <div class="model-metrics">
+                        <div class="metric-item"><div class="metric-label">RMSE</div><div class="metric-value">${m.rmse}</div></div>
+                        <div class="metric-item"><div class="metric-label">MAE</div><div class="metric-value">${m.mae}</div></div>
+                        <div class="metric-item"><div class="metric-label">Confidence</div><div class="metric-value">${m.confidence}%</div></div>
+                        <div class="metric-item"><div class="metric-label">Predictions</div><div class="metric-value">${m.predictions}</div></div>
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--gray-400);margin-bottom:12px;">Last trained: ${m.lastTrained}</div>
+                    <div class="model-actions">
+                        <button class="btn btn-secondary btn-sm" style="flex:1" onclick="showToast('Retraining ${m.name}...')">${getIcon('refresh',14)} Retrain</button>
+                        <button class="btn btn-primary btn-sm" style="flex:1" onclick="showToast('${m.name} deployed!')">${getIcon('zap',14)} Deploy</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function renderComparison() {
+            const ctx = document.getElementById('comparison-chart').getContext('2d');
+            const d = getChartDefaults();
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: models.map(m => m.name),
+                    datasets: [
+                        { label:'Accuracy %', data:models.map(m=>m.accuracy), backgroundColor:'#6366F1', borderRadius:6 },
+                        { label:'Confidence %', data:models.map(m=>m.confidence), backgroundColor:'#A5B4FC', borderRadius:6 },
+                    ]
+                },
+                options: { ...d, scales: { ...d.scales, y: { ...d.scales.y, beginAtZero:false, min:70 } } }
+            });
+        }
+
+        function renderHistory() {
+            const history = [
+                { model:'XGBoost', date:'Jun 13, 2025 2:30 PM', dur:'8m 42s', dataset:'Delhi_Crime_2024.csv', acc:'93.1%', rmse:'4.8', status:'training' },
+                { model:'LSTM', date:'Jun 13, 2025 12:15 PM', dur:'15m 23s', dataset:'Delhi_Crime_2024.csv', acc:'94.2%', rmse:'4.3', status:'completed' },
+                { model:'ARIMA', date:'Jun 13, 2025 12:10 PM', dur:'3m 45s', dataset:'Delhi_Crime_2024.csv', acc:'89.8%', rmse:'6.7', status:'completed' },
+                { model:'Random Forest', date:'Jun 13, 2025 12:05 PM', dur:'6m 12s', dataset:'Delhi_Crime_2024.csv', acc:'91.5%', rmse:'5.2', status:'completed' },
+                { model:'LSTM', date:'Jun 10, 2025 9:00 AM', dur:'14m 56s', dataset:'NCR_Historical_5yr.json', acc:'93.8%', rmse:'4.6', status:'completed' },
+                { model:'XGBoost', date:'Jun 10, 2025 8:45 AM', dur:'7m 30s', dataset:'NCR_Historical_5yr.json', acc:'92.4%', rmse:'5.0', status:'completed' },
+            ];
+            const statusBadge = s => s==='completed'?'badge-green':s==='training'?'badge-orange':'badge-red';
+            document.getElementById('history-body').innerHTML = history.map(h => `
+                <tr>
+                    <td><strong>${h.model}</strong></td><td>${h.date}</td><td>${h.dur}</td>
+                    <td>${h.dataset}</td><td><strong>${h.acc}</strong></td><td>${h.rmse}</td>
+                    <td><span class="badge badge-dot ${statusBadge(h.status)}">${h.status.charAt(0).toUpperCase()+h.status.slice(1)}</span></td>
+                </tr>
+            `).join('');
+        }
+    </script>
+</body>
+</html>

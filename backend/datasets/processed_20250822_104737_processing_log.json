@@ -1,0 +1,12 @@
+{
+  "original_records": 1500,
+  "steps": [
+    "Filled missing district values with 'Unknown'",
+    "Filled missing crime_type values with 'General Crime'",
+    "Added temporal features (year, month, day, hour, day_of_week, is_weekend)",
+    "Created monthly aggregated data: processed_20250822_104737_monthly.csv"
+  ],
+  "final_records": 1500,
+  "processing_time": "2025-08-22T10:47:37.429421",
+  "records_retained": 100.0
+}

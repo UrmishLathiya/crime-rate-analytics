@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alert Center — CrimeRate AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="shared.css">
+    <style>
+        .alert-tabs { display:flex; gap:6px; margin-bottom:20px; }
+        .alert-tab { padding:7px 16px; border-radius:var(--radius-full); font-size:0.8rem; font-weight:600; border:1px solid var(--gray-200); background:white; color:var(--gray-600); cursor:pointer; transition:all var(--dur-fast) ease; display:flex; align-items:center; gap:6px; }
+        .alert-tab:hover { background:var(--gray-50); }
+        .alert-tab.active { background:var(--primary-600); color:white; border-color:var(--primary-600); }
+        .alert-tab .count { padding:1px 7px; border-radius:var(--radius-full); font-size:0.675rem; background:rgba(0,0,0,0.1); }
+        .alert-tab.active .count { background:rgba(255,255,255,0.25); }
+
+        .alert-card { padding:20px; border-radius:var(--radius-lg); border:1px solid var(--gray-200); background:white; margin-bottom:12px; transition:all var(--dur-base) ease; display:flex; gap:16px; }
+        .alert-card:hover { box-shadow:var(--shadow-card-hover); }
+        .alert-card.unread { border-left:3px solid var(--primary-500); }
+
+        .priority-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; margin-top:6px; }
+        .priority-high { background:var(--error-500); box-shadow:0 0 0 3px var(--error-50); }
+        .priority-medium { background:var(--warning-500); box-shadow:0 0 0 3px var(--warning-50); }
+        .priority-low { background:var(--success-500); box-shadow:0 0 0 3px var(--success-50); }
+
+        .alert-body { flex:1; }
+        .alert-title-row { display:flex; align-items:center; gap:8px; margin-bottom:4px; }
+        .alert-title { font-size:0.9rem; font-weight:600; color:var(--gray-900); }
+        .alert-time-badge { font-size:0.7rem; color:var(--gray-400); margin-left:auto; white-space:nowrap; }
+        .alert-desc { font-size:0.825rem; color:var(--gray-500); margin-bottom:8px; line-height:1.5; }
+        .alert-location { font-size:0.775rem; color:var(--gray-400); display:flex; align-items:center; gap:4px; }
+        .alert-actions { display:flex; gap:6px; margin-top:10px; }
+
+        .alert-timeline { position:relative; padding-left:24px; }
+        .timeline-line { position:absolute; left:4px; top:0; bottom:0; width:2px; background:var(--gray-200); }
+        .timeline-item { position:relative; padding:12px 0; }
+        .timeline-dot { position:absolute; left:-24px; top:16px; width:10px; height:10px; border-radius:50%; background:var(--primary-500); border:2px solid white; box-shadow:0 0 0 2px var(--primary-200); }
+        .timeline-time { font-size:0.7rem; color:var(--gray-400); }
+        .timeline-text { font-size:0.825rem; color:var(--gray-700); margin-top:2px; }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <div id="sidebar-container"></div>
+        <div class="main-wrapper">
+            <div id="header-container"></div>
+            <main class="main-content anim-fade-in-up">
+                <!-- Stats Bar -->
+                <div class="stats-grid stagger" style="grid-template-columns:repeat(4,1fr);">
+                    <div class="stat-card anim-fade-in-up"><div class="stat-icon red">${getIcon('bell',22)}</div><div class="stat-details"><div class="stat-label">Active Alerts</div><div class="stat-value">12</div><div class="stat-trend up">↑ 3 new today</div></div></div>
+                    <div class="stat-card anim-fade-in-up"><div class="stat-icon green">${getIcon('check',22)}</div><div class="stat-details"><div class="stat-label">Resolved Today</div><div class="stat-value">8</div><div class="stat-trend up">↑ 67% resolve rate</div></div></div>
+                    <div class="stat-card anim-fade-in-up"><div class="stat-icon orange">${getIcon('clock',22)}</div><div class="stat-details"><div class="stat-label">Avg Response</div><div class="stat-value">14m</div><div class="stat-trend down">↓ 3m faster</div></div></div>
+                    <div class="stat-card anim-fade-in-up"><div class="stat-icon blue">${getIcon('target',22)}</div><div class="stat-details"><div class="stat-label">AI Predictions</div><div class="stat-value">5</div><div class="stat-trend neutral">Pending review</div></div></div>
+                </div>
+
+                <!-- Tabs -->
+                <div class="alert-tabs" id="alert-tabs">
+                    <button class="alert-tab active" data-filter="all" onclick="filterAlerts(this,'all')">All <span class="count">12</span></button>
+                    <button class="alert-tab" data-filter="high" onclick="filterAlerts(this,'high')">🔴 High <span class="count">4</span></button>
+                    <button class="alert-tab" data-filter="medium" onclick="filterAlerts(this,'medium')">🟠 Medium <span class="count">5</span></button>
+                    <button class="alert-tab" data-filter="low" onclick="filterAlerts(this,'low')">🟢 Low <span class="count">3</span></button>
+                    <button class="alert-tab" data-filter="unread" onclick="filterAlerts(this,'unread')">Unread <span class="count">6</span></button>
+                </div>
+
+                <div class="grid-2-1">
+                    <!-- Alert Cards -->
+                    <div id="alerts-list"></div>
+
+                    <!-- Timeline -->
+                    <div class="card">
+                        <div class="card-header"><div><div class="card-title">Alert Timeline</div><div class="card-subtitle">Today's activity</div></div></div>
+                        <div class="alert-timeline" id="timeline">
+                            <div class="timeline-line"></div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            initAppShell('Alert Center', 'Real-time monitoring');
+            renderAlerts('all');
+            renderTimeline();
+        });
+
+        const alertsData = [
+            { id:1, priority:'high', title:'Critical crime spike in Connaught Place', desc:'Theft incidents have increased 45% in the last 6 hours. AI recommends immediate patrol deployment.', location:'Connaught Place, Central Delhi', time:'12 min ago', unread:true },
+            { id:2, priority:'high', title:'Assault cluster detected — Sector 15', desc:'3 assault incidents reported within 500m radius in last 2 hours.', location:'Sector 15, North Delhi', time:'28 min ago', unread:true },
+            { id:3, priority:'high', title:'Nighttime crime surge warning', desc:'AI predicts 30% increase in nighttime crimes this weekend based on historical patterns.', location:'South Delhi Region', time:'1h ago', unread:true },
+            { id:4, priority:'medium', title:'Burglary trend detected', desc:'Residential burglary incidents up 18% this week in Dwarka sector.', location:'Dwarka, West Delhi', time:'2h ago', unread:true },
+            { id:5, priority:'medium', title:'Vehicle theft hotspot shift', desc:'Vehicle theft hotspot has shifted from Saket to Nehru Place area.', location:'Nehru Place, South Delhi', time:'3h ago', unread:false },
+            { id:6, priority:'medium', title:'Drug activity alert', desc:'Unusual drug-related activity pattern detected near metro stations.', location:'Multiple Locations', time:'4h ago', unread:true },
+            { id:7, priority:'high', title:'Fraud spike — online scams', desc:'Online fraud cases increased 200% this month. New phishing campaign targeting elderly.', location:'City-wide', time:'5h ago', unread:false },
+            { id:8, priority:'low', title:'Vandalism report — public park', desc:'Minor vandalism reported in Lodhi Garden area. CCTV footage available.', location:'Lodhi Garden, New Delhi', time:'6h ago', unread:false },
+            { id:9, priority:'medium', title:'Model confidence drop', desc:'LSTM prediction confidence dropped below 75% for East Delhi region.', location:'East Delhi', time:'7h ago', unread:true },
+            { id:10, priority:'low', title:'Dataset update complete', desc:'Q2 2025 crime data successfully integrated. 8,450 new records.', location:'System', time:'8h ago', unread:false },
+            { id:11, priority:'low', title:'Patrol effectiveness improved', desc:'Patrol route optimization resulted in 12% crime reduction in target areas.', location:'Multiple Zones', time:'10h ago', unread:false },
+            { id:12, priority:'medium', title:'Weather correlation alert', desc:'Heavy rain forecasted — historical data shows 25% spike in property crimes during rain.', location:'Delhi NCR', time:'12h ago', unread:false },
+        ];
+
+        function renderAlerts(filter) {
+            let filtered = alertsData;
+            if (filter === 'high') filtered = alertsData.filter(a => a.priority === 'high');
+            else if (filter === 'medium') filtered = alertsData.filter(a => a.priority === 'medium');
+            else if (filter === 'low') filtered = alertsData.filter(a => a.priority === 'low');
+            else if (filter === 'unread') filtered = alertsData.filter(a => a.unread);
+
+            document.getElementById('alerts-list').innerHTML = filtered.map(a => `
+                <div class="alert-card ${a.unread ? 'unread' : ''}" data-priority="${a.priority}">
+                    <div class="priority-dot priority-${a.priority}"></div>
+                    <div class="alert-body">
+                        <div class="alert-title-row">
+                            <span class="alert-title">${a.title}</span>
+                            <span class="badge badge-${a.priority === 'high' ? 'red' : a.priority === 'medium' ? 'orange' : 'green'}">${a.priority.toUpperCase()}</span>
+                            <span class="alert-time-badge">${a.time}</span>
+                        </div>
+                        <div class="alert-desc">${a.desc}</div>
+                        <div class="alert-location">📍 ${a.location}</div>
+                        <div class="alert-actions">
+                            <button class="btn btn-secondary btn-sm" onclick="showToast('Alert acknowledged')">Acknowledge</button>
+                            <button class="btn btn-ghost btn-sm" onclick="showToast('Alert dismissed')">Dismiss</button>
+                            <button class="btn btn-ghost btn-sm">${getIcon('eye',14)} Details</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function filterAlerts(btn, filter) {
+            document.querySelectorAll('.alert-tab').forEach(t => t.classList.remove('active'));
+            btn.classList.add('active');
+            renderAlerts(filter);
+        }
+
+        function renderTimeline() {
+            const events = [
+                { time: '11:45 AM', text: 'High alert triggered — Connaught Place' },
+                { time: '11:20 AM', text: 'Assault cluster detected — Sector 15' },
+                { time: '10:30 AM', text: 'AI prediction warning issued' },
+                { time: '09:15 AM', text: 'Burglary alert acknowledged by Officer Singh' },
+                { time: '08:45 AM', text: 'Morning patrol shift began' },
+                { time: '08:00 AM', text: 'System health check — all models operational' },
+                { time: '07:30 AM', text: 'Overnight crime report generated automatically' },
+            ];
+            const tl = document.getElementById('timeline');
+            events.forEach(e => {
+                tl.innerHTML += `<div class="timeline-item"><div class="timeline-dot"></div><div class="timeline-time">${e.time}</div><div class="timeline-text">${e.text}</div></div>`;
+            });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=production
+      - FLASK_DEBUG=False
+    volumes:
+      - ./backend/datasets:/app/datasets
+      - ./backend/models:/app/models
+      - ./backend/static:/app/static
+      - ./backend/uploads:/app/uploads
+    networks:
+      - crime-analytics-network
+
+  frontend-react:
+    build:
+      context: ./frontend-react
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - crime-analytics-network
+
+  frontend-static:
+    build:
+      context: ./frontend-static
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    depends_on:
+      - backend
+    networks:
+      - crime-analytics-network
+
+networks:
+  crime-analytics-network:
+    driver: bridge

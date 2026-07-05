@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Management — CrimeRate AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="shared.css">
+    <style>
+        .upload-section { margin-bottom:24px; }
+        .upload-zone-large {
+            border:2px dashed var(--gray-300); border-radius:var(--radius-xl);
+            padding:60px 32px; text-align:center; transition:all var(--dur-base) ease; cursor:pointer;
+            background:linear-gradient(135deg, var(--gray-25) 0%, white 100%);
+        }
+        .upload-zone-large:hover { border-color:var(--primary-400); background:var(--primary-50); }
+        .upload-zone-large.dragover { border-color:var(--primary-500); background:var(--primary-50); transform:scale(1.01); border-style:solid; }
+        .upload-icon-large {
+            width:72px; height:72px; margin:0 auto 16px; border-radius:50%;
+            background:var(--primary-50); display:flex; align-items:center; justify-content:center; color:var(--primary-600);
+        }
+        .upload-formats { display:flex; justify-content:center; gap:8px; margin-top:16px; }
+        .format-chip { padding:4px 12px; border-radius:var(--radius-full); background:var(--gray-100); font-size:0.725rem; font-weight:600; color:var(--gray-600); }
+
+        .upload-progress-section { display:none; margin:24px 0; }
+        .upload-stages { display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:16px; }
+        .upload-stage {
+            display:flex; align-items:center; gap:6px; font-size:0.775rem; font-weight:500; color:var(--gray-400);
+        }
+        .upload-stage.active { color:var(--primary-600); font-weight:600; }
+        .upload-stage.done { color:var(--success-600); }
+        .stage-dot { width:24px; height:24px; border-radius:50%; border:2px solid var(--gray-300); display:flex; align-items:center; justify-content:center; font-size:0.7rem; }
+        .upload-stage.active .stage-dot { border-color:var(--primary-500); background:var(--primary-50); color:var(--primary-600); }
+        .upload-stage.done .stage-dot { border-color:var(--success-500); background:var(--success-50); color:var(--success-600); }
+        .stage-connector { width:40px; height:2px; background:var(--gray-200); }
+        .stage-connector.done { background:var(--success-500); }
+
+        .data-preview { max-height:400px; overflow:auto; border:1px solid var(--gray-200); border-radius:var(--radius-md); }
+        .data-preview table { font-size:0.775rem; }
+        .data-preview th { position:sticky; top:0; z-index:1; background:var(--gray-50) !important; }
+
+        .validation-card { padding:16px; border-radius:var(--radius-md); border:1px solid; margin-bottom:8px; display:flex; align-items:center; gap:10px; }
+        .validation-pass { background:var(--success-50); border-color:var(--success-100); color:var(--success-700); }
+        .validation-warn { background:var(--warning-50); border-color:var(--warning-100); color:var(--warning-600); }
+        .validation-fail { background:var(--error-50); border-color:var(--error-100); color:var(--error-700); }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <div id="sidebar-container"></div>
+        <div class="main-wrapper">
+            <div id="header-container"></div>
+            <main class="main-content anim-fade-in-up">
+                <!-- Stats -->
+                <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:24px;">
+                    <div class="stat-card"><div class="stat-icon indigo">${getIcon('database',22)}</div><div class="stat-details"><div class="stat-label">Total Datasets</div><div class="stat-value">8</div></div></div>
+                    <div class="stat-card"><div class="stat-icon blue">${getIcon('layers',22)}</div><div class="stat-details"><div class="stat-label">Total Records</div><div class="stat-value">124.5K</div></div></div>
+                    <div class="stat-card"><div class="stat-icon green">${getIcon('check',22)}</div><div class="stat-details"><div class="stat-label">Data Quality</div><div class="stat-value">96.8%</div></div></div>
+                    <div class="stat-card"><div class="stat-icon purple">${getIcon('server',22)}</div><div class="stat-details"><div class="stat-label">Storage Used</div><div class="stat-value">2.4 GB</div></div></div>
+                </div>
+
+                <!-- Upload Zone -->
+                <div class="card upload-section">
+                    <div class="card-header"><div><div class="card-title">Upload Dataset</div><div class="card-subtitle">Import crime data for analysis</div></div></div>
+                    <div class="upload-zone-large" id="upload-zone" onclick="document.getElementById('file-input').click()">
+                        <div class="upload-icon-large">${getIcon('upload', 28)}</div>
+                        <h3 style="font-size:1rem;font-weight:600;color:var(--gray-800);margin-bottom:4px;">Drag & drop your files here</h3>
+                        <p style="font-size:0.85rem;color:var(--gray-500);">or click to browse from your computer</p>
+                        <div class="upload-formats">
+                            <span class="format-chip">CSV</span>
+                            <span class="format-chip">Excel (.xlsx)</span>
+                            <span class="format-chip">JSON</span>
+                        </div>
+                        <p style="font-size:0.725rem;color:var(--gray-400);margin-top:12px;">Max file size: 50MB • Required columns: date, district, crime_type</p>
+                        <input type="file" id="file-input" accept=".csv,.xlsx,.json" style="display:none;" onchange="handleFileUpload(this)">
+                    </div>
+
+                    <!-- Upload Progress -->
+                    <div class="upload-progress-section" id="upload-progress">
+                        <div class="upload-stages">
+                            <div class="upload-stage done" id="stage-upload"><div class="stage-dot">✓</div> Upload</div>
+                            <div class="stage-connector done"></div>
+                            <div class="upload-stage active" id="stage-validate"><div class="stage-dot">2</div> Validate</div>
+                            <div class="stage-connector"></div>
+                            <div class="upload-stage" id="stage-process"><div class="stage-dot">3</div> Process</div>
+                        </div>
+                        <div class="progress-bar" style="max-width:500px;margin:0 auto;">
+                            <div class="progress-fill" id="upload-bar" style="width:45%"></div>
+                        </div>
+                        <p style="text-align:center;font-size:0.825rem;color:var(--gray-500);margin-top:8px;" id="upload-status">Validating data structure...</p>
+                    </div>
+                </div>
+
+                <!-- Dataset List -->
+                <div class="card mb-lg">
+                    <div class="card-header">
+                        <div><div class="card-title">Datasets</div><div class="card-subtitle">Manage your crime data</div></div>
+                        <div class="flex gap-sm">
+                            <input class="form-input" placeholder="Search datasets..." style="width:200px;">
+                        </div>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="data-table"><thead><tr><th>Dataset Name</th><th>Records</th><th>Columns</th><th>Size</th><th>Date Uploaded</th><th>Status</th><th>Actions</th></tr></thead>
+                        <tbody id="datasets-body"></tbody></table>
+                    </div>
+                </div>
+
+                <!-- Data Preview -->
+                <div class="card mb-lg" id="preview-section" style="display:none;">
+                    <div class="card-header">
+                        <div><div class="card-title">Data Preview</div><div class="card-subtitle" id="preview-subtitle">First 10 rows</div></div>
+                        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('preview-section').style.display='none'">Close</button>
+                    </div>
+                    <div class="data-preview" id="data-preview"></div>
+                    <div class="mt-md" id="validation-results"></div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            initAppShell('Data Management', 'Upload & manage datasets');
+            renderDatasets();
+            setupDragDrop();
+        });
+
+        const datasetsData = [
+            { name:'Delhi_Crime_2024.csv', records:'45,230', cols:12, size:'8.2 MB', date:'Jun 10, 2025', status:'active' },
+            { name:'Delhi_Crime_2023.csv', records:'38,450', cols:12, size:'6.9 MB', date:'Mar 15, 2025', status:'active' },
+            { name:'Mumbai_Crime_Q1.xlsx', records:'12,800', cols:10, size:'3.4 MB', date:'Feb 28, 2025', status:'active' },
+            { name:'Bangalore_2024.csv', records:'15,600', cols:11, size:'4.1 MB', date:'Jan 20, 2025', status:'active' },
+            { name:'NCR_Historical_5yr.json', records:'89,200', cols:15, size:'22.3 MB', date:'Dec 1, 2024', status:'active' },
+            { name:'Test_Dataset.csv', records:'500', cols:8, size:'120 KB', date:'Nov 15, 2024', status:'archived' },
+            { name:'Pilot_Data_Chennai.csv', records:'3,200', cols:9, size:'780 KB', date:'Oct 5, 2024', status:'active' },
+            { name:'Import_Error_File.xlsx', records:'—', cols:'—', size:'1.1 MB', date:'Sep 20, 2024', status:'failed' },
+        ];
+
+        function renderDatasets() {
+            const statusMap = { active:'badge-green', archived:'badge-gray', failed:'badge-red' };
+            document.getElementById('datasets-body').innerHTML = datasetsData.map(d => `
+                <tr>
+                    <td><strong>${d.name}</strong></td>
+                    <td>${d.records}</td>
+                    <td>${d.cols}</td>
+                    <td>${d.size}</td>
+                    <td>${d.date}</td>
+                    <td><span class="badge badge-dot ${statusMap[d.status]}">${d.status.charAt(0).toUpperCase()+d.status.slice(1)}</span></td>
+                    <td><div class="flex gap-xs">
+                        <button class="btn btn-ghost btn-sm" onclick="previewDataset('${d.name}')">${getIcon('eye',14)}</button>
+                        <button class="btn btn-ghost btn-sm">${getIcon('edit',14)}</button>
+                        <button class="btn btn-ghost btn-sm" onclick="showToast('Dataset deleted','error')">${getIcon('trash',14)}</button>
+                    </div></td>
+                </tr>
+            `).join('');
+        }
+
+        function previewDataset(name) {
+            const section = document.getElementById('preview-section');
+            section.style.display = 'block';
+            document.getElementById('preview-subtitle').textContent = `${name} — First 10 rows`;
+
+            const headers = ['Date','District','Crime Type','Description','Latitude','Longitude','Time','Severity','Status','Officer'];
+            const sampleData = Array.from({length:10}, (_,i) => [
+                `2025-0${randomBetween(1,6)}-${String(randomBetween(1,28)).padStart(2,'0')}`,
+                ['Central Delhi','South Delhi','North Delhi','East Delhi','West Delhi'][i%5],
+                ['Theft','Assault','Burglary','Vehicle Theft','Vandalism'][i%5],
+                'Incident reported by patrol unit',
+                (28.6 + Math.random()*0.05).toFixed(4),
+                (77.2 + Math.random()*0.05).toFixed(4),
+                `${randomBetween(0,23)}:${String(randomBetween(0,59)).padStart(2,'0')}`,
+                ['Low','Medium','High'][i%3],
+                ['Open','Closed','Investigating'][i%3],
+                `Officer ${String.fromCharCode(65+i)}`
+            ]);
+
+            document.getElementById('data-preview').innerHTML = `<table class="data-table"><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${sampleData.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+            document.getElementById('validation-results').innerHTML = `
+                <div class="card-title mb-sm">Validation Results</div>
+                <div class="validation-card validation-pass">${getIcon('check',16)} All required columns present (date, district, crime_type)</div>
+                <div class="validation-card validation-pass">${getIcon('check',16)} Date format is consistent (YYYY-MM-DD)</div>
+                <div class="validation-card validation-warn">${getIcon('alert-triangle',16)} 23 rows have missing latitude/longitude values</div>
+                <div class="validation-card validation-pass">${getIcon('check',16)} No duplicate records found</div>
+            `;
+            section.scrollIntoView({ behavior:'smooth' });
+        }
+
+        function handleFileUpload(input) {
+            if (!input.files.length) return;
+            const file = input.files[0];
+            showToast(`Uploading ${file.name}...`);
+
+            document.getElementById('upload-progress').style.display = 'block';
+            const bar = document.getElementById('upload-bar');
+            const status = document.getElementById('upload-status');
+
+            let pct = 0;
+            const interval = setInterval(() => {
+                pct += randomBetween(5, 15);
+                if (pct > 100) pct = 100;
+                bar.style.width = pct + '%';
+                if (pct < 40) status.textContent = 'Uploading file...';
+                else if (pct < 70) status.textContent = 'Validating data structure...';
+                else if (pct < 95) status.textContent = 'Processing records...';
+                else status.textContent = 'Complete!';
+                if (pct >= 100) {
+                    clearInterval(interval);
+                    setTimeout(() => {
+                        document.getElementById('upload-progress').style.display = 'none';
+                        showToast('Dataset uploaded successfully!', 'success');
+                    }, 800);
+                }
+            }, 300);
+        }
+
+        function setupDragDrop() {
+            const zone = document.getElementById('upload-zone');
+            ['dragenter','dragover'].forEach(e => zone.addEventListener(e, ev => { ev.preventDefault(); zone.classList.add('dragover'); }));
+            ['dragleave','drop'].forEach(e => zone.addEventListener(e, ev => { ev.preventDefault(); zone.classList.remove('dragover'); }));
+            zone.addEventListener('drop', ev => { if(ev.dataTransfer.files.length) handleFileUpload({files:ev.dataTransfer.files}); });
+        }
+    </script>
+</body>
+</html>

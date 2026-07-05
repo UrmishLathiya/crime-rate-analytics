@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — CrimeRate AI</title>
+    <meta name="description" content="CrimeRate AI Dashboard — Real-time crime analytics, predictions, and hotspot monitoring.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="shared.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        /* Dashboard-specific styles */
+        .welcome-banner {
+            background: linear-gradient(135deg, var(--primary-600) 0%, var(--primary-800) 60%, #312E81 100%);
+            border-radius: var(--radius-lg);
+            padding: 28px 32px;
+            color: white;
+            margin-bottom: 24px;
+            position: relative;
+            overflow: hidden;
+        }
+        .welcome-banner::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -10%;
+            width: 300px;
+            height: 300px;
+            background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+            border-radius: 50%;
+        }
+        .welcome-banner::after {
+            content: '';
+            position: absolute;
+            bottom: -40%;
+            right: 20%;
+            width: 200px;
+            height: 200px;
+            background: radial-gradient(circle, rgba(165,180,252,0.15) 0%, transparent 70%);
+            border-radius: 50%;
+        }
+        .welcome-content { position: relative; z-index: 1; }
+        .welcome-title { font-size: 1.35rem; font-weight: 700; margin-bottom: 4px; }
+        .welcome-subtitle { font-size: 0.875rem; color: rgba(255,255,255,0.7); }
+        .welcome-actions { display: flex; gap: 10px; margin-top: 16px; }
+        .welcome-btn {
+            padding: 8px 20px;
+            border-radius: var(--radius-md);
+            font-size: 0.825rem;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            transition: all var(--dur-base) ease;
+        }
+        .welcome-btn-primary { background: white; color: var(--primary-700); }
+        .welcome-btn-primary:hover { background: var(--primary-50); }
+        .welcome-btn-outline { background: transparent; color: white; border: 1px solid rgba(255,255,255,0.3); }
+        .welcome-btn-outline:hover { background: rgba(255,255,255,0.1); }
+
+        /* Sparkline in stat cards */
+        .stat-sparkline {
+            display: flex;
+            align-items: flex-end;
+            gap: 2px;
+            height: 28px;
+            margin-top: 8px;
+        }
+        .spark-bar {
+            flex: 1;
+            border-radius: 2px;
+            background: var(--primary-100);
+            transition: height var(--dur-base) ease;
+            min-width: 4px;
+        }
+        .spark-bar.highlight { background: var(--primary-500); }
+
+        /* Map preview */
+        .map-preview {
+            height: 300px;
+            border-radius: var(--radius-md);
+            overflow: hidden;
+            background: var(--gray-100);
+            position: relative;
+        }
+        .map-preview iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        .map-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--gray-400);
+            gap: 8px;
+            background: linear-gradient(135deg, #E0E7FF 0%, #EEF2FF 50%, #E0E7FF 100%);
+        }
+
+        /* Activity feed */
+        .activity-list { display: flex; flex-direction: column; }
+        .activity-item {
+            display: flex;
+            gap: 12px;
+            padding: 14px 0;
+            border-bottom: 1px solid var(--gray-100);
+        }
+        .activity-item:last-child { border-bottom: none; }
+        .activity-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: var(--radius-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 0.85rem;
+        }
+        .activity-icon.alert { background: var(--error-50); color: var(--error-600); }
+        .activity-icon.success { background: var(--success-50); color: var(--success-600); }
+        .activity-icon.info { background: var(--blue-50); color: var(--blue-600); }
+        .activity-icon.warning { background: var(--warning-50); color: var(--warning-600); }
+        .activity-text { flex: 1; }
+        .activity-title { font-size: 0.825rem; font-weight: 500; color: var(--gray-800); }
+        .activity-desc { font-size: 0.75rem; color: var(--gray-500); margin-top: 2px; }
+        .activity-time { font-size: 0.7rem; color: var(--gray-400); white-space: nowrap; margin-top: 2px; }
+
+        /* Quick actions */
+        .quick-actions {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+        .quick-action-card {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 16px;
+            border-radius: var(--radius-md);
+            border: 1px solid var(--gray-200);
+            cursor: pointer;
+            transition: all var(--dur-fast) ease;
+            text-decoration: none;
+        }
+        .quick-action-card:hover {
+            border-color: var(--primary-300);
+            background: var(--primary-50);
+            transform: translateY(-1px);
+        }
+        .quick-action-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: var(--radius-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .quick-action-label { font-size: 0.8rem; font-weight: 600; color: var(--gray-800); }
+        .quick-action-desc { font-size: 0.7rem; color: var(--gray-400); }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar (injected by JS) -->
+        <div id="sidebar-container"></div>
+
+        <!-- Main Content -->
+        <div class="main-wrapper">
+            <!-- Top Header (injected by JS) -->
+            <div id="header-container"></div>
+
+            <!-- Dashboard Content -->
+            <main class="main-content anim-fade-in-up">
+                <!-- Welcome Banner -->
+                <div class="welcome-banner" id="welcome-banner">
+                    <div class="welcome-content">
+                        <div class="welcome-title" id="welcome-title">Good evening, Admin</div>
+                        <div class="welcome-subtitle">Here's what's happening with your crime analytics today.</div>
+                        <div class="welcome-actions">
+                            <a href="forecasting.html" class="welcome-btn welcome-btn-primary">Generate Forecast</a>
+                            <a href="heatmap.html" class="welcome-btn welcome-btn-outline">View Heatmap</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stat Widgets -->
+                <div class="stats-grid stagger" id="stats-grid">
+                    <div class="stat-card anim-fade-in-up">
+                        <div class="stat-icon indigo">${getIcon('activity', 22)}</div>
+                        <div class="stat-details">
+                            <div class="stat-label">Total Crimes</div>
+                            <div class="stat-value">1,248</div>
+                            <div class="stat-trend up">↑ 4.3% vs last month</div>
+                            <div class="stat-sparkline" id="spark-1"></div>
+                        </div>
+                    </div>
+                    <div class="stat-card anim-fade-in-up">
+                        <div class="stat-icon blue">${getIcon('trending-up', 22)}</div>
+                        <div class="stat-details">
+                            <div class="stat-label">Predicted Crimes</div>
+                            <div class="stat-value">1,420</div>
+                            <div class="stat-trend up">↑ 12.1% projected</div>
+                            <div class="stat-sparkline" id="spark-2"></div>
+                        </div>
+                    </div>
+                    <div class="stat-card anim-fade-in-up">
+                        <div class="stat-icon red">${getIcon('alert-triangle', 22)}</div>
+                        <div class="stat-details">
+                            <div class="stat-label">High Risk Areas</div>
+                            <div class="stat-value">23</div>
+                            <div class="stat-trend down">↓ 2 fewer than last week</div>
+                            <div class="stat-sparkline" id="spark-3"></div>
+                        </div>
+                    </div>
+                    <div class="stat-card anim-fade-in-up">
+                        <div class="stat-icon green">${getIcon('check', 22)}</div>
+                        <div class="stat-details">
+                            <div class="stat-label">Solved Cases</div>
+                            <div class="stat-value">812</div>
+                            <div class="stat-trend up">↑ 8.7% solve rate</div>
+                            <div class="stat-sparkline" id="spark-4"></div>
+                        </div>
+                    </div>
+                    <div class="stat-card anim-fade-in-up">
+                        <div class="stat-icon orange">${getIcon('zap', 22)}</div>
+                        <div class="stat-details">
+                            <div class="stat-label">Crime Growth Rate</div>
+                            <div class="stat-value">-2.1%</div>
+                            <div class="stat-trend up">↓ Declining trend</div>
+                            <div class="stat-sparkline" id="spark-5"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts Row 1 -->
+                <div class="grid-2-1 mb-lg">
+                    <!-- Crime Trend Chart -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Crime Trend Analysis</div>
+                                <div class="card-subtitle">Actual vs Predicted • Last 12 months</div>
+                            </div>
+                            <div class="flex gap-sm">
+                                <button class="btn btn-ghost btn-sm active-chart-btn" onclick="setChartRange(this, 12)">12M</button>
+                                <button class="btn btn-ghost btn-sm" onclick="setChartRange(this, 6)">6M</button>
+                                <button class="btn btn-ghost btn-sm" onclick="setChartRange(this, 3)">3M</button>
+                            </div>
+                        </div>
+                        <div class="chart-container" style="height: 300px;">
+                            <canvas id="crime-trend-chart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Crime Distribution Pie -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Crime Distribution</div>
+                                <div class="card-subtitle">By category</div>
+                            </div>
+                        </div>
+                        <div class="chart-container" style="height: 300px;">
+                            <canvas id="crime-dist-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts Row 2 -->
+                <div class="grid-2-1 mb-lg">
+                    <!-- Weekly Analytics Bar -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Weekly Crime Analytics</div>
+                                <div class="card-subtitle">This week vs last week</div>
+                            </div>
+                        </div>
+                        <div class="chart-container" style="height: 280px;">
+                            <canvas id="weekly-chart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Activity Feed & Quick Actions -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Recent Activity</div>
+                                <div class="card-subtitle">Latest events</div>
+                            </div>
+                            <button class="btn btn-ghost btn-sm">View all</button>
+                        </div>
+                        <div class="activity-list" id="activity-list"></div>
+                    </div>
+                </div>
+
+                <!-- Bottom Row: Mini Map + Quick Actions -->
+                <div class="grid-2 mb-lg">
+                    <!-- Mini Heatmap -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Crime Hotspot Map</div>
+                                <div class="card-subtitle">Real-time overview</div>
+                            </div>
+                            <a href="heatmap.html" class="btn btn-secondary btn-sm">Full Map →</a>
+                        </div>
+                        <div class="map-preview" id="map-preview">
+                            <div class="map-placeholder">
+                                <div style="font-size: 2.5rem;">🗺️</div>
+                                <div style="font-size: 0.85rem; font-weight: 600;">Interactive Crime Heatmap</div>
+                                <div style="font-size: 0.75rem;">Click "Full Map" to explore detailed hotspots</div>
+                                <div style="display: flex; gap: 16px; margin-top: 8px;">
+                                    <span class="badge badge-red badge-dot">High Risk: 23</span>
+                                    <span class="badge badge-orange badge-dot">Medium: 45</span>
+                                    <span class="badge badge-green badge-dot">Low: 67</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Actions -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Quick Actions</div>
+                                <div class="card-subtitle">Common tasks</div>
+                            </div>
+                        </div>
+                        <div class="quick-actions">
+                            <a href="forecasting.html" class="quick-action-card">
+                                <div class="quick-action-icon stat-icon indigo">${getIcon('trending-up', 18)}</div>
+                                <div>
+                                    <div class="quick-action-label">New Forecast</div>
+                                    <div class="quick-action-desc">Generate prediction</div>
+                                </div>
+                            </a>
+                            <a href="data-management.html" class="quick-action-card">
+                                <div class="quick-action-icon stat-icon blue">${getIcon('upload', 18)}</div>
+                                <div>
+                                    <div class="quick-action-label">Upload Dataset</div>
+                                    <div class="quick-action-desc">Import crime data</div>
+                                </div>
+                            </a>
+                            <a href="reports.html" class="quick-action-card">
+                                <div class="quick-action-icon stat-icon green">${getIcon('file-text', 18)}</div>
+                                <div>
+                                    <div class="quick-action-label">Create Report</div>
+                                    <div class="quick-action-desc">Export analytics</div>
+                                </div>
+                            </a>
+                            <a href="models.html" class="quick-action-card">
+                                <div class="quick-action-icon stat-icon purple">${getIcon('cpu', 18)}</div>
+                                <div>
+                                    <div class="quick-action-label">Train Models</div>
+                                    <div class="quick-action-desc">Retrain ML models</div>
+                                </div>
+                            </a>
+                            <a href="alerts.html" class="quick-action-card">
+                                <div class="quick-action-icon stat-icon red">${getIcon('bell', 18)}</div>
+                                <div>
+                                    <div class="quick-action-label">View Alerts</div>
+                                    <div class="quick-action-desc">3 active alerts</div>
+                                </div>
+                            </a>
+                            <a href="analytics.html" class="quick-action-card">
+                                <div class="quick-action-icon stat-icon orange">${getIcon('bar-chart', 18)}</div>
+                                <div>
+                                    <div class="quick-action-label">Analytics</div>
+                                    <div class="quick-action-desc">Deep dive insights</div>
+                                </div>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+        // ---- Initialize ----
+        document.addEventListener('DOMContentLoaded', () => {
+            const user = getCurrentUser();
+            initAppShell('Dashboard', 'Crime analytics overview');
+
+            // Greeting
+            const hour = new Date().getHours();
+            const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+            document.getElementById('welcome-title').textContent = `${greeting}, ${user.full_name.split(' ')[0]}`;
+
+            // Sparklines
+            renderSparklines();
+
+            // Charts
+            renderCrimeTrend();
+            renderCrimeDist();
+            renderWeeklyChart();
+
+            // Activity Feed
+            renderActivityFeed();
+        });
+
+        // ---- Sparklines ----
+        function renderSparklines() {
+            for (let i = 1; i <= 5; i++) {
+                const container = document.getElementById(`spark-${i}`);
+                if (!container) continue;
+                const bars = 8;
+                let html = '';
+                for (let j = 0; j < bars; j++) {
+                    const h = randomBetween(20, 100);
+                    const highlight = j === bars - 1 ? ' highlight' : '';
+                    html += `<div class="spark-bar${highlight}" style="height:${h}%"></div>`;
+                }
+                container.innerHTML = html;
+            }
+        }
+
+        // ---- Crime Trend Chart ----
+        let trendChart;
+        function renderCrimeTrend() {
+            const ctx = document.getElementById('crime-trend-chart').getContext('2d');
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const actual = [120, 132, 101, 134, 90, 110, 145, 156, 130, 148, 125, 140];
+            const predicted = [115, 128, 108, 130, 95, 115, 140, 150, 135, 152, 130, 145];
+
+            const defaults = getChartDefaults();
+            trendChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: months,
+                    datasets: [
+                        {
+                            label: 'Actual Crimes',
+                            data: actual,
+                            borderColor: '#6366F1',
+                            backgroundColor: 'rgba(99,102,241,0.08)',
+                            borderWidth: 2.5,
+                            fill: true,
+                            tension: 0.4,
+                            pointRadius: 4,
+                            pointHoverRadius: 6,
+                            pointBackgroundColor: '#6366F1',
+                            pointBorderColor: 'white',
+                            pointBorderWidth: 2,
+                        },
+                        {
+                            label: 'Predicted Crimes',
+                            data: predicted,
+                            borderColor: '#A5B4FC',
+                            backgroundColor: 'rgba(165,180,252,0.05)',
+                            borderWidth: 2,
+                            borderDash: [6, 4],
+                            fill: true,
+                            tension: 0.4,
+                            pointRadius: 3,
+                            pointHoverRadius: 5,
+                            pointBackgroundColor: '#A5B4FC',
+                            pointBorderColor: 'white',
+                            pointBorderWidth: 2,
+                        }
+                    ]
+                },
+                options: {
+                    ...defaults,
+                    interaction: { mode: 'index', intersect: false },
+                }
+            });
+        }
+
+        // ---- Crime Distribution ----
+        function renderCrimeDist() {
+            const ctx = document.getElementById('crime-dist-chart').getContext('2d');
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Theft', 'Assault', 'Burglary', 'Vehicle Theft', 'Vandalism', 'Fraud', 'Drug'],
+                    datasets: [{
+                        data: [310, 185, 142, 98, 76, 64, 45],
+                        backgroundColor: [
+                            '#6366F1', '#818CF8', '#A5B4FC', '#3B82F6',
+                            '#60A5FA', '#93C5FD', '#C7D2FE'
+                        ],
+                        borderWidth: 2,
+                        borderColor: 'white',
+                        hoverOffset: 6,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '65%',
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: {
+                                usePointStyle: true,
+                                pointStyle: 'circle',
+                                padding: 12,
+                                font: { family: 'Inter', size: 11, weight: '500' },
+                                color: '#6B7280'
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: '#1F2937',
+                            titleFont: { family: 'Inter', size: 13 },
+                            bodyFont: { family: 'Inter', size: 12 },
+                            padding: 12,
+                            cornerRadius: 8,
+                        }
+                    }
+                }
+            });
+        }
+
+        // ---- Weekly Chart ----
+        function renderWeeklyChart() {
+            const ctx = document.getElementById('weekly-chart').getContext('2d');
+            const defaults = getChartDefaults();
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                    datasets: [
+                        {
+                            label: 'This Week',
+                            data: [42, 38, 55, 48, 62, 71, 58],
+                            backgroundColor: '#6366F1',
+                            borderRadius: 6,
+                            borderSkipped: false,
+                            barPercentage: 0.6,
+                        },
+                        {
+                            label: 'Last Week',
+                            data: [35, 42, 48, 52, 58, 65, 50],
+                            backgroundColor: '#E0E7FF',
+                            borderRadius: 6,
+                            borderSkipped: false,
+                            barPercentage: 0.6,
+                        }
+                    ]
+                },
+                options: {
+                    ...defaults,
+                    plugins: {
+                        ...defaults.plugins,
+                        legend: {
+                            ...defaults.plugins.legend,
+                            position: 'top',
+                            align: 'end',
+                        }
+                    }
+                }
+            });
+        }
+
+        // ---- Activity Feed ----
+        function renderActivityFeed() {
+            const activities = [
+                { type: 'alert',   title: 'High crime spike detected', desc: 'Sector 15 — Theft incidents up 40%', time: '12m ago' },
+                { type: 'success', title: 'LSTM model retrained', desc: 'Accuracy improved to 94.2%', time: '1h ago' },
+                { type: 'info',    title: 'New dataset uploaded', desc: 'Delhi_Q2_2025.csv — 12,450 records', time: '2h ago' },
+                { type: 'warning', title: 'Prediction warning', desc: 'Assault forecast confidence below 70%', time: '4h ago' },
+                { type: 'success', title: 'Report generated', desc: 'Monthly Crime Summary — June 2025', time: '6h ago' },
+            ];
+
+            const iconMap = {
+                alert: `<div class="activity-icon alert">${getIcon('alert-triangle', 16)}</div>`,
+                success: `<div class="activity-icon success">${getIcon('check', 16)}</div>`,
+                info: `<div class="activity-icon info">${getIcon('info', 16)}</div>`,
+                warning: `<div class="activity-icon warning">${getIcon('zap', 16)}</div>`,
+            };
+
+            const html = activities.map(a => `
+                <div class="activity-item">
+                    ${iconMap[a.type]}
+                    <div class="activity-text">
+                        <div class="activity-title">${a.title}</div>
+                        <div class="activity-desc">${a.desc}</div>
+                    </div>
+                    <div class="activity-time">${a.time}</div>
+                </div>
+            `).join('');
+
+            document.getElementById('activity-list').innerHTML = html;
+        }
+
+        function setChartRange(btn, months) {
+            document.querySelectorAll('.active-chart-btn').forEach(b => b.classList.remove('active-chart-btn'));
+            btn.classList.add('active-chart-btn');
+            // In production, re-fetch data for the selected range
+            showToast(`Showing ${months} months of data`);
+        }
+    </script>
+</body>
+</html>

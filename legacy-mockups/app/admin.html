@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel — CrimeRate AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="shared.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        .admin-section-tabs { margin-bottom:24px; }
+        .system-health { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-bottom:16px; }
+        .health-item { padding:12px; border-radius:var(--radius-md); background:var(--gray-50); text-align:center; }
+        .health-value { font-size:1.1rem; font-weight:700; }
+        .health-label { font-size:0.7rem; color:var(--gray-500); margin-top:2px; }
+        .health-bar { height:4px; border-radius:2px; background:var(--gray-200); margin-top:6px; }
+        .health-fill { height:100%; border-radius:2px; transition:width 1s ease; }
+
+        .log-viewer { max-height:400px; overflow-y:auto; font-family:'Inter',monospace; }
+        .log-entry { display:flex; gap:12px; padding:8px 12px; font-size:0.775rem; border-bottom:1px solid var(--gray-100); }
+        .log-entry:hover { background:var(--gray-25); }
+        .log-time { color:var(--gray-400); white-space:nowrap; min-width:90px; }
+        .log-user { color:var(--primary-600); font-weight:500; min-width:80px; }
+        .log-action { flex:1; color:var(--gray-700); }
+        .log-status { min-width:60px; text-align:right; }
+
+        .permission-grid { display:grid; gap:0; }
+        .perm-header { display:grid; grid-template-columns:150px repeat(6,1fr); background:var(--gray-50); font-size:0.7rem; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:var(--gray-500); }
+        .perm-header > div { padding:10px 12px; border-bottom:1px solid var(--gray-200); text-align:center; }
+        .perm-header > div:first-child { text-align:left; }
+        .perm-row { display:grid; grid-template-columns:150px repeat(6,1fr); border-bottom:1px solid var(--gray-100); }
+        .perm-row > div { padding:10px 12px; display:flex; align-items:center; justify-content:center; }
+        .perm-row > div:first-child { justify-content:flex-start; font-weight:600; font-size:0.825rem; color:var(--gray-800); }
+        .perm-check { accent-color:var(--primary-600); width:16px; height:16px; }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <div id="sidebar-container"></div>
+        <div class="main-wrapper">
+            <div id="header-container"></div>
+            <main class="main-content anim-fade-in-up">
+                <!-- Stats -->
+                <div class="stats-grid stagger">
+                    <div class="stat-card anim-fade-in-up"><div class="stat-icon indigo">${getIcon('users',22)}</div><div class="stat-details"><div class="stat-label">Active Users</div><div class="stat-value">24</div><div class="stat-trend up">↑ 3 this week</div></div></div>
+                    <div class="stat-card anim-fade-in-up"><div class="stat-icon green">${getIcon('activity',22)}</div><div class="stat-details"><div class="stat-label">System Health</div><div class="stat-value">99.2%</div><div class="stat-trend up">All systems operational</div></div></div>
+                    <div class="stat-card anim-fade-in-up"><div class="stat-icon blue">${getIcon('server',22)}</div><div class="stat-details"><div class="stat-label">API Requests/day</div><div class="stat-value">8.4K</div><div class="stat-trend up">↑ 12% vs avg</div></div></div>
+                    <div class="stat-card anim-fade-in-up"><div class="stat-icon purple">${getIcon('database',22)}</div><div class="stat-details"><div class="stat-label">Storage Used</div><div class="stat-value">12.8 GB</div><div class="stat-trend neutral">of 50 GB</div></div></div>
+                </div>
+
+                <!-- Tabs -->
+                <div class="tabs admin-section-tabs">
+                    <button class="tab active" onclick="showAdminTab(this,'users')">Users</button>
+                    <button class="tab" onclick="showAdminTab(this,'orgs')">Organizations</button>
+                    <button class="tab" onclick="showAdminTab(this,'health')">System Health</button>
+                    <button class="tab" onclick="showAdminTab(this,'logs')">System Logs</button>
+                    <button class="tab" onclick="showAdminTab(this,'perms')">Permissions</button>
+                </div>
+
+                <!-- Users Tab -->
+                <div class="admin-tab-content" id="tab-users">
+                    <div class="card">
+                        <div class="card-header">
+                            <div><div class="card-title">User Management</div><div class="card-subtitle">Manage platform users</div></div>
+                            <button class="btn btn-primary btn-sm">${getIcon('plus',14)} Add User</button>
+                        </div>
+                        <div style="overflow-x:auto;">
+                            <table class="data-table"><thead><tr><th>User</th><th>Email</th><th>Role</th><th>Organization</th><th>Status</th><th>Last Login</th><th>Actions</th></tr></thead>
+                            <tbody id="users-body"></tbody></table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Organizations Tab -->
+                <div class="admin-tab-content" id="tab-orgs" style="display:none;">
+                    <div class="card">
+                        <div class="card-header"><div><div class="card-title">Organizations</div></div><button class="btn btn-primary btn-sm">${getIcon('plus',14)} Add Org</button></div>
+                        <div style="overflow-x:auto;">
+                            <table class="data-table"><thead><tr><th>Organization</th><th>Type</th><th>Members</th><th>Datasets</th><th>Created</th><th>Status</th></tr></thead>
+                            <tbody id="orgs-body"></tbody></table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- System Health Tab -->
+                <div class="admin-tab-content" id="tab-health" style="display:none;">
+                    <div class="grid-2 mb-lg">
+                        <div class="card">
+                            <div class="card-title mb-md">Server Status</div>
+                            <div class="system-health" id="health-grid"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-title mb-md">API Usage (24h)</div>
+                            <div class="chart-container" style="height:250px;"><canvas id="api-chart"></canvas></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- System Logs Tab -->
+                <div class="admin-tab-content" id="tab-logs" style="display:none;">
+                    <div class="card">
+                        <div class="card-header">
+                            <div><div class="card-title">System Logs</div></div>
+                            <div class="flex gap-sm">
+                                <select class="form-select" style="width:auto;"><option>All Levels</option><option>Info</option><option>Warning</option><option>Error</option></select>
+                                <input class="form-input" placeholder="Filter logs..." style="width:200px;">
+                            </div>
+                        </div>
+                        <div class="log-viewer" id="log-viewer"></div>
+                    </div>
+                </div>
+
+                <!-- Permissions Tab -->
+                <div class="admin-tab-content" id="tab-perms" style="display:none;">
+                    <div class="card">
+                        <div class="card-title mb-md">Role-Based Access Control</div>
+                        <div style="overflow-x:auto;" id="perms-grid"></div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            initAppShell('Admin Panel', 'System administration');
+            renderUsers();
+            renderOrgs();
+            renderHealth();
+            renderLogs();
+            renderPerms();
+        });
+
+        function showAdminTab(btn, tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('.admin-tab-content').forEach(c => c.style.display = 'none');
+            document.getElementById('tab-' + tab).style.display = 'block';
+            if (tab === 'health') renderAPIChart();
+        }
+
+        function renderUsers() {
+            const users = [
+                { name:'System Administrator', email:'admin@crimeanalytics.com', role:'Admin', org:'CrimeRate AI', status:'active', login:'2h ago', initials:'SA' },
+                { name:'Inspector Sharma', email:'sharma@delhipolice.gov', role:'Analyst', org:'Delhi Police', status:'active', login:'1d ago', initials:'IS' },
+                { name:'Dr. Priya Singh', email:'priya@research.edu', role:'Researcher', org:'IIT Delhi', status:'active', login:'3d ago', initials:'PS' },
+                { name:'Officer Kumar', email:'kumar@delhipolice.gov', role:'Officer', org:'Delhi Police', status:'active', login:'5h ago', initials:'OK' },
+                { name:'City Planner Verma', email:'verma@mcd.gov', role:'Viewer', org:'Municipal Corp', status:'inactive', login:'2w ago', initials:'CV' },
+                { name:'Analyst Patel', email:'patel@security.com', role:'Analyst', org:'SecureCo', status:'active', login:'12h ago', initials:'AP' },
+            ];
+            const roleBadge = r => r==='Admin'?'badge-red':r==='Analyst'?'badge-primary':r==='Researcher'?'badge-purple':r==='Officer'?'badge-blue':'badge-gray';
+            document.getElementById('users-body').innerHTML = users.map(u => `
+                <tr>
+                    <td><div class="flex items-center gap-sm"><div class="user-avatar" style="width:28px;height:28px;font-size:0.65rem;">${u.initials}</div><strong>${u.name}</strong></div></td>
+                    <td>${u.email}</td><td><span class="badge ${roleBadge(u.role)}">${u.role}</span></td><td>${u.org}</td>
+                    <td><span class="badge badge-dot ${u.status==='active'?'badge-green':'badge-gray'}">${u.status.charAt(0).toUpperCase()+u.status.slice(1)}</span></td>
+                    <td>${u.login}</td>
+                    <td><div class="flex gap-xs"><button class="btn btn-ghost btn-sm">${getIcon('edit',14)}</button><button class="btn btn-ghost btn-sm">${getIcon('trash',14)}</button></div></td>
+                </tr>
+            `).join('');
+        }
+
+        function renderOrgs() {
+            const orgs = [
+                { name:'Delhi Police', type:'Law Enforcement', members:8, datasets:5, created:'Jan 2024', status:'active' },
+                { name:'Mumbai Police', type:'Law Enforcement', members:4, datasets:2, created:'Mar 2024', status:'active' },
+                { name:'IIT Delhi', type:'Research', members:3, datasets:3, created:'Feb 2024', status:'active' },
+                { name:'Municipal Corporation', type:'Government', members:5, datasets:4, created:'Apr 2024', status:'active' },
+                { name:'SecureCo Consulting', type:'Private', members:4, datasets:1, created:'Jun 2024', status:'trial' },
+            ];
+            document.getElementById('orgs-body').innerHTML = orgs.map(o => `
+                <tr><td><strong>${o.name}</strong></td><td>${o.type}</td><td>${o.members}</td><td>${o.datasets}</td><td>${o.created}</td>
+                <td><span class="badge badge-dot ${o.status==='active'?'badge-green':'badge-orange'}">${o.status.charAt(0).toUpperCase()+o.status.slice(1)}</span></td></tr>
+            `).join('');
+        }
+
+        function renderHealth() {
+            const metrics = [
+                { label:'CPU', value:34, unit:'%', color:'var(--success-500)' },
+                { label:'Memory', value:62, unit:'%', color:'var(--warning-500)' },
+                { label:'Disk', value:25, unit:'%', color:'var(--success-500)' },
+                { label:'Network', value:12, unit:'ms', color:'var(--success-500)' },
+                { label:'DB Queries', value:45, unit:'/s', color:'var(--primary-500)' },
+                { label:'Uptime', value:99.9, unit:'%', color:'var(--success-500)' },
+            ];
+            document.getElementById('health-grid').innerHTML = metrics.map(m => `
+                <div class="health-item">
+                    <div class="health-value" style="color:${m.color}">${m.value}${m.unit}</div>
+                    <div class="health-label">${m.label}</div>
+                    <div class="health-bar"><div class="health-fill" style="width:${Math.min(m.value,100)}%;background:${m.color}"></div></div>
+                </div>
+            `).join('');
+        }
+
+        function renderAPIChart() {
+            const existing = Chart.getChart('api-chart');
+            if (existing) existing.destroy();
+            const ctx = document.getElementById('api-chart').getContext('2d');
+            const d = getChartDefaults();
+            const hours = Array.from({length:24},(_,i)=>`${String(i).padStart(2,'0')}:00`);
+            new Chart(ctx, {
+                type:'line',
+                data: { labels:hours, datasets:[{ label:'API Requests', data:hours.map(()=>randomBetween(100,600)), borderColor:'#6366F1', backgroundColor:'rgba(99,102,241,0.08)', fill:true, tension:0.4, pointRadius:2 }] },
+                options: { ...d, plugins:{...d.plugins,legend:{display:false}} }
+            });
+        }
+
+        function renderLogs() {
+            const actions = ['User login','API request','Model retrained','Dataset uploaded','Report generated','Password changed','Alert triggered','System backup'];
+            const users = ['admin','sharma','system','priya','kumar','scheduler'];
+            const statuses = ['success','success','success','warning','success','error','success','success'];
+            let html = '';
+            for (let i = 0; i < 30; i++) {
+                const h = 23 - Math.floor(i * 0.8);
+                const m = randomBetween(0,59);
+                const action = actions[i % actions.length];
+                const user = users[i % users.length];
+                const status = statuses[i % statuses.length];
+                const statusBadge = status==='success'?'badge-green':status==='warning'?'badge-orange':'badge-red';
+                html += `<div class="log-entry"><span class="log-time">${String(Math.max(h,0)).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(randomBetween(0,59)).padStart(2,'0')}</span><span class="log-user">${user}</span><span class="log-action">${action}</span><span class="log-status"><span class="badge ${statusBadge}">${status}</span></span></div>`;
+            }
+            document.getElementById('log-viewer').innerHTML = html;
+        }
+
+        function renderPerms() {
+            const roles = ['Admin','Analyst','Officer','Viewer'];
+            const perms = ['Dashboard','Forecasting','Heatmap','Analytics','Reports','Alerts','Data Mgmt','Models','Admin'];
+            const matrix = {
+                Admin:[1,1,1,1,1,1,1,1,1], Analyst:[1,1,1,1,1,1,1,0,0],
+                Officer:[1,0,1,1,0,1,0,0,0], Viewer:[1,0,1,1,0,0,0,0,0]
+            };
+            let html = `<div class="perm-header"><div>Role</div>${perms.map(p=>`<div>${p}</div>`).join('')}</div>`;
+            roles.forEach(r => {
+                html += `<div class="perm-row"><div>${r}</div>${matrix[r].map(v => `<div><input type="checkbox" class="perm-check" ${v?'checked':''} ${r==='Admin'?'disabled':''}></div>`).join('')}</div>`;
+            });
+            document.getElementById('perms-grid').innerHTML = html;
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports — CrimeRate AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="shared.css">
+    <style>
+        .report-types { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; margin-bottom:24px; }
+        .report-type-card {
+            padding:24px; border-radius:var(--radius-lg); border:2px solid var(--gray-200);
+            text-align:center; cursor:pointer; transition:all var(--dur-base) ease;
+        }
+        .report-type-card:hover { border-color:var(--primary-400); background:var(--primary-50); transform:translateY(-2px); }
+        .report-type-card.selected { border-color:var(--primary-500); background:var(--primary-50); box-shadow:var(--shadow-glow); }
+        .report-type-icon { font-size:2rem; margin-bottom:8px; }
+        .report-type-name { font-size:0.9rem; font-weight:600; color:var(--gray-800); }
+        .report-type-desc { font-size:0.75rem; color:var(--gray-500); margin-top:4px; }
+
+        .export-btns { display:flex; gap:8px; flex-wrap:wrap; }
+        .export-btn {
+            display:flex; align-items:center; gap:6px; padding:8px 16px;
+            border-radius:var(--radius-md); border:1px solid var(--gray-200);
+            background:white; font-size:0.8rem; font-weight:600; color:var(--gray-700);
+            cursor:pointer; transition:all var(--dur-fast) ease;
+        }
+        .export-btn:hover { border-color:var(--primary-400); background:var(--primary-50); color:var(--primary-700); }
+        .export-icon { font-size:1rem; }
+
+        .status-dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
+        .status-completed { background:var(--success-500); }
+        .status-processing { background:var(--warning-500); animation:pulse 1.5s infinite; }
+        .status-scheduled { background:var(--blue-500); }
+        .status-failed { background:var(--error-500); }
+        @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.4} }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <div id="sidebar-container"></div>
+        <div class="main-wrapper">
+            <div id="header-container"></div>
+            <main class="main-content anim-fade-in-up">
+                <!-- Stats -->
+                <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:24px;">
+                    <div class="stat-card"><div class="stat-icon indigo">${getIcon('file-text',22)}</div><div class="stat-details"><div class="stat-label">Total Reports</div><div class="stat-value">156</div><div class="stat-trend up">↑ 12 this month</div></div></div>
+                    <div class="stat-card"><div class="stat-icon green">${getIcon('download',22)}</div><div class="stat-details"><div class="stat-label">Downloads</div><div class="stat-value">89</div><div class="stat-trend up">↑ 23% vs last month</div></div></div>
+                    <div class="stat-card"><div class="stat-icon blue">${getIcon('calendar',22)}</div><div class="stat-details"><div class="stat-label">Scheduled</div><div class="stat-value">4</div><div class="stat-trend neutral">Active schedules</div></div></div>
+                </div>
+
+                <!-- Report Types -->
+                <div class="card mb-lg">
+                    <div class="card-header"><div><div class="card-title">Generate New Report</div><div class="card-subtitle">Select a report type to get started</div></div></div>
+                    <div class="report-types" id="report-types">
+                        <div class="report-type-card selected" onclick="selectReport(this,'summary')">
+                            <div class="report-type-icon">📊</div>
+                            <div class="report-type-name">Crime Summary</div>
+                            <div class="report-type-desc">Overview of all crime data</div>
+                        </div>
+                        <div class="report-type-card" onclick="selectReport(this,'forecast')">
+                            <div class="report-type-icon">📈</div>
+                            <div class="report-type-name">Forecast Report</div>
+                            <div class="report-type-desc">AI prediction results</div>
+                        </div>
+                        <div class="report-type-card" onclick="selectReport(this,'hotspot')">
+                            <div class="report-type-icon">🗺️</div>
+                            <div class="report-type-name">Hotspot Report</div>
+                            <div class="report-type-desc">Crime heatmap analysis</div>
+                        </div>
+                        <div class="report-type-card" onclick="selectReport(this,'custom')">
+                            <div class="report-type-icon">⚙️</div>
+                            <div class="report-type-name">Custom Report</div>
+                            <div class="report-type-desc">Build your own report</div>
+                        </div>
+                    </div>
+
+                    <div class="grid-3 mb-md">
+                        <div class="form-group"><label class="form-label">Date Range</label><select class="form-select"><option>Last 7 Days</option><option selected>Last 30 Days</option><option>Last 90 Days</option><option>Custom</option></select></div>
+                        <div class="form-group"><label class="form-label">Region</label><select class="form-select"><option selected>All Regions</option><option>Central Delhi</option><option>South Delhi</option><option>North Delhi</option></select></div>
+                        <div class="form-group"><label class="form-label">Crime Types</label><select class="form-select"><option selected>All Types</option><option>Theft</option><option>Assault</option><option>Burglary</option></select></div>
+                    </div>
+
+                    <div class="flex items-center justify-between" style="flex-wrap:wrap;gap:12px;">
+                        <div class="export-btns">
+                            <button class="export-btn" onclick="generateReport('PDF')"><span class="export-icon">📄</span> PDF</button>
+                            <button class="export-btn" onclick="generateReport('Excel')"><span class="export-icon">📗</span> Excel</button>
+                            <button class="export-btn" onclick="generateReport('CSV')"><span class="export-icon">📋</span> CSV</button>
+                        </div>
+                        <button class="btn btn-primary" onclick="generateReport('PDF')">${getIcon('download',16)} Generate Report</button>
+                    </div>
+                </div>
+
+                <!-- Report History -->
+                <div class="card mb-lg">
+                    <div class="card-header">
+                        <div><div class="card-title">Report History</div><div class="card-subtitle">Previously generated reports</div></div>
+                        <div class="flex gap-sm">
+                            <input type="text" class="form-input" placeholder="Search reports..." style="width:200px;">
+                        </div>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="data-table" id="reports-table">
+                            <thead><tr><th>Report Name</th><th>Type</th><th>Date</th><th>Format</th><th>Status</th><th>Size</th><th>Actions</th></tr></thead>
+                            <tbody id="reports-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Scheduled Reports -->
+                <div class="card">
+                    <div class="card-header">
+                        <div><div class="card-title">Scheduled Reports</div><div class="card-subtitle">Automated report generation</div></div>
+                        <button class="btn btn-secondary btn-sm">${getIcon('plus',14)} Add Schedule</button>
+                    </div>
+                    <div id="scheduled-reports"></div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            initAppShell('Reports', 'Generate & export analytics');
+            renderReportHistory();
+            renderScheduled();
+        });
+
+        function selectReport(card, type) {
+            document.querySelectorAll('.report-type-card').forEach(c => c.classList.remove('selected'));
+            card.classList.add('selected');
+        }
+
+        function generateReport(format) {
+            showToast(`Generating ${format} report...`, 'success');
+        }
+
+        function renderReportHistory() {
+            const reports = [
+                { name:'Monthly Crime Summary — June 2025', type:'Summary', date:'Jun 13, 2025', format:'PDF', status:'completed', size:'2.4 MB' },
+                { name:'Q2 Forecast Analysis', type:'Forecast', date:'Jun 10, 2025', format:'Excel', status:'completed', size:'1.8 MB' },
+                { name:'Hotspot Detection — Delhi NCR', type:'Hotspot', date:'Jun 8, 2025', format:'PDF', status:'completed', size:'5.2 MB' },
+                { name:'Weekly Crime Brief', type:'Summary', date:'Jun 7, 2025', format:'PDF', status:'completed', size:'890 KB' },
+                { name:'Custom: Theft Analysis 2024', type:'Custom', date:'Jun 5, 2025', format:'CSV', status:'completed', size:'1.1 MB' },
+                { name:'Annual Risk Assessment', type:'Forecast', date:'Jun 1, 2025', format:'PDF', status:'processing', size:'—' },
+                { name:'District Comparison Report', type:'Summary', date:'May 28, 2025', format:'Excel', status:'completed', size:'3.6 MB' },
+            ];
+
+            const typeBadge = t => t === 'Summary' ? 'badge-primary' : t === 'Forecast' ? 'badge-blue' : t === 'Hotspot' ? 'badge-green' : 'badge-purple';
+            const statusLabel = s => s === 'completed' ? 'Completed' : s === 'processing' ? 'Processing' : 'Failed';
+
+            document.getElementById('reports-body').innerHTML = reports.map(r => `
+                <tr>
+                    <td><strong>${r.name}</strong></td>
+                    <td><span class="badge ${typeBadge(r.type)}">${r.type}</span></td>
+                    <td>${r.date}</td>
+                    <td>${r.format}</td>
+                    <td><span class="flex items-center gap-xs"><span class="status-dot status-${r.status}"></span> ${statusLabel(r.status)}</span></td>
+                    <td>${r.size}</td>
+                    <td>
+                        <div class="flex gap-xs">
+                            <button class="btn btn-ghost btn-sm" onclick="showToast('Downloading...')">${getIcon('download',14)}</button>
+                            <button class="btn btn-ghost btn-sm">${getIcon('eye',14)}</button>
+                            <button class="btn btn-ghost btn-sm">${getIcon('trash',14)}</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderScheduled() {
+            const scheduled = [
+                { name:'Weekly Crime Brief', freq:'Every Monday 8:00 AM', format:'PDF', next:'Jun 16, 2025', status:'Active' },
+                { name:'Monthly Summary', freq:'1st of each month', format:'PDF + Excel', next:'Jul 1, 2025', status:'Active' },
+                { name:'Daily Alert Digest', freq:'Daily at 6:00 AM', format:'Email', next:'Tomorrow', status:'Active' },
+                { name:'Quarterly Forecast', freq:'Every 3 months', format:'PDF', next:'Sep 1, 2025', status:'Paused' },
+            ];
+
+            document.getElementById('scheduled-reports').innerHTML = `
+                <table class="data-table"><thead><tr><th>Report</th><th>Frequency</th><th>Format</th><th>Next Run</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>${scheduled.map(s => `
+                    <tr>
+                        <td><strong>${s.name}</strong></td>
+                        <td>${s.freq}</td>
+                        <td>${s.format}</td>
+                        <td>${s.next}</td>
+                        <td><span class="badge badge-dot ${s.status === 'Active' ? 'badge-green' : 'badge-gray'}">${s.status}</span></td>
+                        <td><div class="flex gap-xs"><button class="btn btn-ghost btn-sm">${getIcon('edit',14)}</button><button class="btn btn-ghost btn-sm">${getIcon('trash',14)}</button></div></td>
+                    </tr>
+                `).join('')}</tbody></table>`;
+        }
+    </script>
+</body>
+</html>
